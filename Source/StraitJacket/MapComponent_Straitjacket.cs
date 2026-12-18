@@ -24,11 +24,9 @@ namespace StraitJacket;
 internal class MapComponent_StraitJacket : MapComponent
 {
     private int lazyTick = 750;
-    private Map mapRecord;
 
     public MapComponent_StraitJacket(Map map) : base(map)
     {
-        mapRecord = map;
     }
 
     public static MapComponent_StraitJacket GetComponent(Map map)

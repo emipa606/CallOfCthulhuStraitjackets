@@ -79,26 +79,6 @@ public static class Utility
         return thing.GetType() == type;
     }
 
-    //public static float GetSanityLossRate(PawnKindDef kindDef)
-    //{
-    //    float sanityLossRate = 0f;
-    //    if (kindDef.ToString() == "ROM_StarVampire")
-    //        sanityLossRate = 0.04f;
-    //    if (kindDef.ToString() == "StarSpawnOfCthulhu")
-    //        sanityLossRate = 0.02f;
-    //    if (kindDef.ToString() == "DarkYoung")
-    //        sanityLossRate = 0.004f;
-    //    if (kindDef.ToString() == "DeepOne")
-    //        sanityLossRate = 0.008f;
-    //    if (kindDef.ToString() == "DeepOneGreat")
-    //        sanityLossRate = 0.012f;
-    //    if (kindDef.ToString() == "MiGo")
-    //        sanityLossRate = 0.008f;
-    //    if (kindDef.ToString() == "Shoggoth")
-    //        sanityLossRate = 0.012f;
-    //    return sanityLossRate;
-    //}
-
     public static bool CapableOfViolence(Pawn pawn, bool allowDowned = false)
     {
         if (pawn == null)
@@ -131,10 +111,6 @@ public static class Utility
 
         s.Append("ActorAvailble: Passed null Check");
         s.AppendLine();
-        //if (!preacher.Spawned)
-        //    return ResultFalseWithReport(s);
-        //s.Append("ActorAvailble: Passed not-spawned check");
-        //s.AppendLine();
         if (preacher.Dead)
         {
             return ResultFalseWithReport(s);
@@ -185,14 +161,10 @@ public static class Utility
     public static Pawn GenerateNewPawnFromSource(ThingDef newDef, Pawn sourcePawn)
     {
         var pawn = (Pawn)ThingMaker.MakeThing(newDef);
-        //Cthulhu.Utility.DebugReport("Declare a new thing");
         pawn.Name = sourcePawn.Name;
-        //Cthulhu.Utility.DebugReport("The name!");
         pawn.SetFactionDirect(Faction.OfPlayer);
         pawn.kindDef = sourcePawn.kindDef;
-        //Cthulhu.Utility.DebugReport("The def!");
         pawn.pather = new Pawn_PathFollower(pawn);
-        //Cthulhu.Utility.DebugReport("The pather!");
         pawn.ageTracker = new Pawn_AgeTracker(pawn);
         pawn.health = new Pawn_HealthTracker(pawn);
         pawn.jobs = new Pawn_JobTracker(pawn);
@@ -221,7 +193,6 @@ public static class Utility
         pawn.needs.SetInitialLevels();
         GenerateRandomAge(pawn, sourcePawn.Map);
         CopyPawnRecords(sourcePawn, pawn);
-        //Cthulhu.Utility.DebugReport("We got so far.");
         return pawn;
     }
 
@@ -230,12 +201,10 @@ public static class Utility
         //Who has a relationship with this pet?
         Pawn pawnMaster = null;
         var map = pawn.Map;
-        foreach (var current in map.mapPawns.AllPawns)
+        foreach (var current in map.mapPawns.AllPawns.Where(p =>
+                     p.relations.DirectRelationExists(PawnRelationDefOf.Bond, pawn)))
         {
-            if (current.relations.DirectRelationExists(PawnRelationDefOf.Bond, pawn))
-            {
-                pawnMaster = current;
-            }
+            pawnMaster = current;
         }
 
         //Fix the relations
@@ -291,43 +260,42 @@ public static class Utility
             {
                 if (!pawn.RaceProps.Animal)
                 {
-                    goto IL_84;
+                    Log.Warning($"Didn't get age for {pawn}");
+                    return;
                 }
 
                 num2 = Rand.Range(1, 10);
             }
 
             num++;
-            if (num > 100)
+            if (num <= 100)
             {
-                goto IL_95;
+                continue;
             }
+
+            Log.Error($"Tried 100 times to generate age for {pawn}");
+            return;
         } while (num2 > pawn.kindDef.maxGenerationAge || num2 < pawn.kindDef.minGenerationAge);
 
-        goto IL_A5;
-        IL_84:
-        Log.Warning($"Didn't get age for {pawn}");
-        return;
-        IL_95:
-        Log.Error($"Tried 100 times to generate age for {pawn}");
-        IL_A5:
         pawn.ageTracker.AgeBiologicalTicks = (long)(num2 * 3600000f) + Rand.Range(0, 3600000);
         int num3;
         if (Rand.Value < pawn.kindDef.backstoryCryptosleepCommonality)
         {
             var value = Rand.Value;
-            if (value < 0.7f)
+            switch (value)
             {
-                num3 = Rand.Range(0, 100);
-            }
-            else if (value < 0.95f)
-            {
-                num3 = Rand.Range(100, 1000);
-            }
-            else
-            {
-                var num4 = GenLocalDate.Year(map) - 2026 - pawn.ageTracker.AgeBiologicalYears;
-                num3 = Rand.Range(1000, num4);
+                case < 0.7f:
+                    num3 = Rand.Range(0, 100);
+                    break;
+                case < 0.95f:
+                    num3 = Rand.Range(100, 1000);
+                    break;
+                default:
+                {
+                    var num4 = GenLocalDate.Year(map) - 2026 - pawn.ageTracker.AgeBiologicalYears;
+                    num3 = Rand.Range(1000, num4);
+                    break;
+                }
             }
         }
         else
@@ -376,27 +344,21 @@ public static class Utility
                 var intCanBeReached = true;
                 if (def.interactionCellOffset != IntVec3.Zero)
                 {
-                    foreach (var colonist in map.mapPawns.FreeColonistsSpawned)
-                    {
-                        if (!colonist.CanReach(current + def.interactionCellOffset, PathEndMode.ClosestTouch,
-                                Danger.Deadly))
-                        {
-                            intCanBeReached = false;
-                        }
-                    }
+                    intCanBeReached = map.mapPawns.FreeColonistsSpawned.All(p =>
+                        !p.CanReach(current + def.interactionCellOffset, PathEndMode.ClosestTouch,
+                            Danger.Deadly));
                 }
 
                 if (!intCanBeReached)
                 {
                     return false;
                 }
-                //
 
                 //Don't wipe existing objets...
                 var thingList = current.GetThingList(map);
-                foreach (var thing in thingList)
+                foreach (var thingDef in thingList.Select(t => t.def))
                 {
-                    if (thing.def.category != ThingCategory.Plant && GenSpawn.SpawningWipes(def, thing.def))
+                    if (thingDef.category != ThingCategory.Plant && GenSpawn.SpawningWipes(def, thingDef))
                     {
                         return false;
                     }
@@ -461,7 +423,7 @@ public static class Utility
         {
             foreach (var tagDef in current.def.tags)
             {
-                if (tagDef.defName == "BloodPumpingSource")
+                if (tagDef.defName == "Eye")
                 {
                     return current;
                 }
@@ -517,13 +479,8 @@ public static class Utility
             var pawn = PawnGenerator.GeneratePawn(kindDef, fac);
             result ??= pawn;
 
-            if (GenPlace.TryPlaceThing(pawn, at, map, ThingPlaceMode.Near))
-            {
-                //if (target) Map.GetComponent<MapComponent_SacrificeTracker>().lastLocation = at;
-                //continue;
-            }
+            GenPlace.TryPlaceThing(pawn, at, map, ThingPlaceMode.Near);
 
-            //Find.WorldPawns.PassToWorld(pawn, PawnDiscardDecideMode.Discard);
             if (berserk)
             {
                 pawn.mindState.mentalStateHandler.TryStartMentalState(MentalStateDefOf.Berserk);
@@ -547,50 +504,13 @@ public static class Utility
             }
 
             var pawn = PawnGenerator.GeneratePawn(kindDef, fac);
-            if (GenPlace.TryPlaceThing(pawn, at, map, ThingPlaceMode.Near))
-            {
-                //if (target) Map.GetComponent<MapComponent_SacrificeTracker>().lastLocation = at;
-                //continue;
-            }
-
-            //Find.WorldPawns.PassToWorld(pawn, PawnDiscardDecideMode.Discard);
+            GenPlace.TryPlaceThing(pawn, at, map, ThingPlaceMode.Near);
             if (berserk)
             {
                 pawn.mindState.mentalStateHandler.TryStartMentalState(MentalStateDefOf.Berserk);
             }
         }
     }
-
-    //public static bool TryGetUnreservedPewSpot(Thing pew, Pawn claimer, out IntVec3 loc)
-    //
-    //    loc = IntVec3.Invalid;
-
-    //    Map = pew.Map;
-    //    Rot4 currentDirection = pew.Rotation;
-
-    //    IntVec3 CellNorth = pew.Position + GenAdj.CardinalDirections[Rot4.North.AsInt];
-    //    IntVec3 CellSouth = pew.Position + GenAdj.CardinalDirections[Rot4.South.AsInt];
-    //    IntVec3 CellEast = pew.Position + GenAdj.CardinalDirections[Rot4.East.AsInt];
-    //    IntVec3 CellWest = pew.Position + GenAdj.CardinalDirections[Rot4.West.AsInt];
-
-    //    if (!map.reservationManager.IsReserved(pew.Position, Faction.OfPlayer)) { loc = pew.Position; return true; }
-
-    //    if (currentDirection == Rot4.North ||
-    //        currentDirection == Rot4.South)
-    //    {
-    //        if (!map.reservationManager.IsReserved(CellWest, Faction.OfPlayer)) { loc = CellWest; return true; }
-    //        if (!map.reservationManager.IsReserved(CellEast, Faction.OfPlayer)) { loc = CellEast; return true; }
-    //    }
-    //    if (currentDirection == Rot4.East ||
-    //        currentDirection == Rot4.West)
-    //    {
-    //        if (!map.reservationManager.IsReserved(CellNorth, Faction.OfPlayer)) { loc = CellNorth; return true; }
-    //        if (!map.reservationManager.IsReserved(CellSouth, Faction.OfPlayer)) { loc = CellSouth; return true; }
-    //    }
-    //    //map.reservationManager.Reserve(claimer, pew);
-    //    return false;
-    //}
-
 
     public static void ChangeResearchProgress(ResearchProjectDef projectDef, float progressValue,
         bool deselectCurrentResearch = false)
@@ -744,21 +664,18 @@ public static class Utility
 
     public static bool IsRandomWalkable8WayAdjacentOf(IntVec3 cell, Map map, out IntVec3 resultCell)
     {
-        if (cell != IntVec3.Invalid)
+        if (cell != IntVec3.Invalid && map != null)
         {
-            if (map != null)
+            for (var i = 0; i < 100; i++)
             {
-                for (var i = 0; i < 100; i++)
+                var temp = cell.RandomAdjacentCell8Way();
+                if (!temp.Walkable(map))
                 {
-                    var temp = cell.RandomAdjacentCell8Way();
-                    if (!temp.Walkable(map))
-                    {
-                        continue;
-                    }
-
-                    resultCell = temp;
-                    return true;
+                    continue;
                 }
+
+                resultCell = temp;
+                return true;
             }
         }
 
@@ -771,32 +688,32 @@ public static class Utility
     {
         loadedCosmicHorrors = false;
         loadedIndustrialAge = false;
-        foreach (var ResolvedMod in LoadedModManager.RunningMods)
+        foreach (var resolvedModName in LoadedModManager.RunningMods.Select(m => m.Name))
         {
             if (loadedCosmicHorrors && loadedIndustrialAge && loadedCults)
             {
                 break; //Save some loading
             }
 
-            if (ResolvedMod.Name.Contains("Call of Cthulhu - Cosmic Horrors"))
+            if (resolvedModName.Contains("Call of Cthulhu - Cosmic Horrors"))
             {
                 DebugReport("Loaded - Call of Cthulhu - Cosmic Horrors");
                 loadedCosmicHorrors = true;
             }
 
-            if (ResolvedMod.Name.Contains("Call of Cthulhu - Industrial Age"))
+            if (resolvedModName.Contains("Call of Cthulhu - Industrial Age"))
             {
                 DebugReport("Loaded - Call of Cthulhu - Industrial Age");
                 loadedIndustrialAge = true;
             }
 
-            if (ResolvedMod.Name.Contains("Call of Cthulhu - Cults"))
+            if (resolvedModName.Contains("Call of Cthulhu - Cults"))
             {
                 DebugReport("Loaded - Call of Cthulhu - Cults");
                 loadedCults = true;
             }
 
-            if (!ResolvedMod.Name.Contains("Call of Cthulhu - Factions"))
+            if (!resolvedModName.Contains("Call of Cthulhu - Factions"))
             {
                 continue;
             }
